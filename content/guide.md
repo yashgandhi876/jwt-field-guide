@@ -33,6 +33,7 @@ You can add your own claims, such as `roles`. Keep them few: the token travels w
 @demo claims
 @chapter sign | Signing and checking | The seal nobody can copy
 Imagine a wax seal pressed over the text. The server mixes the header, the payload and a **secret key** into a short code: the signature. Change one letter and the code comes out completely different.
+The mixing recipe has a name, and the header says which one was used. **HS256** is the most common: “HS” for mixing with a secret (HMAC), “256” for the size of the result in bits.
 To check a token, the server does the same mixing again and compares the two codes. It never needs to “open” the signature.
 @demo sign
 > Signing proves two things: somebody with the key made the token, and nobody changed it since. It does not hide anything. Hiding is encryption, which is a different kind of token (JWE).
@@ -60,10 +61,17 @@ If someone steals a wristband, it works until it ends. So make it end soon: 5 to
 | Shown to | Every API call | Only the login server |
 | Usually | A JWT | Random text. The database keeps only its **hash**: a fingerprint that can’t be turned back |
 @demo time
+A morning with two tokens, when the access token lasts 15 minutes:
+1. **9:00** Rhea logs in and gets both tokens.
+2. **9:10** The app loads her orders with the access token. It works.
+3. **9:16** The app tries again. The access token has ended, so the API answers 401.
+4. **9:16** The app quietly swaps the refresh token for a new pair and repeats the request. Rhea notices nothing.
+5. **9:20** Her laptop is stolen. She presses “log out everywhere”, and the server deletes her refresh token. The access token in the laptop still works until 9:31, and after that the thief has nothing.
 **Rotation:** each time a refresh token is used, it is replaced and the old one dies. If an old one shows up again, two people hold copies. The server can’t tell who is the thief, so it ends that login for both. The alarm only rings when **both** copies are used, so also end every login after a fixed time, such as 30 days.
 @demo rotate
 > Two browser tabs can refresh at the same moment and look like a thief. Let one tab refresh for all of them, or allow the previous token for a few seconds.
 @chapter keys | One key or two | HS256, RS256 and ES256
+= HS256 is a door key that you copy for everybody: each copy can open the door and also lock it. RS256 and ES256 are like a passport. Only the passport office can make one, but every border guard can check it.
 **HS256** uses one secret. Whoever can check a token can also make one, like a rubber stamp shared by the whole office.
 **RS256** and **ES256** use two keys. The **private key** signs and never leaves the login server. The **public key** only checks, so you can hand it to everybody.
 @demo keys
@@ -81,11 +89,21 @@ A cookie can carry three safety marks. `HttpOnly`: scripts can’t read it. `Sec
 > A good default for a website: keep the access token in memory (a JavaScript variable), and the refresh token in a cookie marked `HttpOnly`, `Secure` and `SameSite=Strict`. Safer still is the **BFF** pattern (backend for frontend): your own small server holds all tokens and the browser only gets a session cookie.
 No storage makes XSS harmless. A bad script can’t read an HttpOnly cookie, but it can still send requests as you while the page is open. So prevent XSS first: let your framework escape text, and add a Content-Security-Policy.
 `SameSite` looks at the whole site, not the exact address: `shop.tea.example` and `blog.tea.example` count as the same site. So a hacked blog could still send the cookie. An extra check of the `Origin` header closes that gap.
-**Page and API on different addresses?** The browser then asks the API for permission first; this is **CORS**. Let the API name your page’s exact address and allow credentials, and call it with `credentials: 'include'` so the cookie travels. Never allow every address. If they are different sites, a Strict cookie won’t be sent at all, so keep them on one site.
+**Page and API on different addresses?** Say the page is on `shop.tea.example` and the API on `api.tea.example`. The browser then asks the API first: “may this page read your answers?”. This is **CORS**, and it needs three things:
+- The API names your page’s exact address. Never allow every address.
+- The API also allows **credentials**, which means cookies.
+- The page calls the API with `credentials: 'include'`, so the cookie travels.
+Keep both under the same site, as here. If the API were on a completely different site, a Strict cookie would not be sent at all.
 On a phone app, use the Keychain (iPhone) or the Keystore (Android).
 @chapter attacks | Break it yourself | Famous attacks, on a pretend server
 Everything here runs in your browser against a made-up shop. The careless server makes the classic mistakes. Try to get in as ADMIN, then try the same trick on the careful one.
 @demo attack
+**Key confusion, step by step.** It is the hardest one to picture. The shop signs with a private key (RS256) and hands its public key to everybody.
+1. The attacker writes a token that says ADMIN and changes the header to “signed with HS256”.
+2. HS256 needs one shared secret. The attacker uses the public key as that secret, because everybody can get it.
+3. The careless server reads “HS256” in the token, takes the only key it has, which is the public key, and does the same mixing.
+4. The two results are equal, so the server believes it.
+The mistake is in step 3: the server let the token choose the recipe.
 | Trick | Why it works | The fix |
 |---|---|---|
 | `alg: none` | The server believes the token when it says “no signature needed” | The server names the one algorithm it accepts |
@@ -100,6 +118,7 @@ Deleting the token in the browser does not kill it. A copy still works until `ex
 - **Denylist.** Also save the `jti` of the cancelled token (in Redis, until it ends) and check that list on every request.
 - **Version number.** Store a number on the user and inside the token. Raise it to cancel all of that person’s access tokens, and delete all their refresh tokens too. The API must read the current number on every request.
 - **Change the signing key** and remove the old one at once. This cancels everybody’s access tokens. For a leaked key only.
+**Which one?** Start with the first. Add a denylist when one stolen token must stop at once, and a version number when you need “log out on all devices” to work at once.
 Whichever you pick, the refresh token must go too. Otherwise the person, or the thief, simply swaps it for a new access token.
 > Be honest in interviews: every way to cancel a JWT at once needs a lookup. If you need that on every request, a session may be simpler.
 @demo logout
@@ -107,6 +126,7 @@ Whichever you pick, the refresh token must go too. Otherwise the person, or the 
 Spring Security already knows how to check JWTs, so you don’t write your own filter. The code below is for Spring Boot 4 with Spring Security 7. Add these two starters:
 - `spring-boot-starter-security-oauth2-resource-server` (in Spring Boot 3 it was called `spring-boot-starter-oauth2-resource-server`)
 - `spring-boot-starter-jdbc`, for the refresh tokens
+Four files, four jobs. `SecurityConfig` says which addresses need a login and how tokens are checked. `TokenService` makes access tokens. `RefreshService` looks after refresh tokens in the database. `AuthController` is the door: login, refresh and logout.
 @file SecurityConfig.java | java | Settings: make, check and read roles
 @file TokenService.java | java | Make a token, use a token
 @file RefreshService.java | java | Refresh tokens with rotation
@@ -115,6 +135,7 @@ Spring Security already knows how to check JWTs, so you don’t write your own f
 @file application.yml | yaml | application.yml when somebody else issues the tokens
 `hasRole("ADMIN")` looks for `ROLE_ADMIN`. Without the converter above, Spring reads `scope` and makes names such as `SCOPE_read`. This is the most common reason for a surprise 403.
 @chapter node | Build it in Node | Express with jsonwebtoken
+Three files, three jobs. `tokens.js` makes and checks access tokens. `refresh.js` swaps refresh tokens and notices when one is used twice. `routes.js` joins them to web addresses.
 @file tokens.js | js | tokens.js: make and check
 @file refresh.js | js | refresh.js: rotation and theft detection
 @file routes.js | js | routes.js: login, refresh, logout
@@ -134,7 +155,8 @@ In the page, keep the access token in a variable. On a 401, call `/auth/refresh`
 3. The browser comes back to your app with a short **code**.
 4. Your app swaps the code and the original secret for tokens.
 5. It gets an ID token (who logged in), an access token (for the API) and maybe a refresh token.
-**Role or scope?** A role says what the person is, such as ADMIN. A scope says what the app may do for them, such as `orders:read`. Check both when you have both.
+Why the secret in steps 1 and 4? Think of a banknote torn in half. The app shows one half at the start and the other half at the end. Somebody who steals the code in step 3 doesn’t have the second half, so the code is useless to them.
+**Role or scope?** A role says what the person is, such as ADMIN. A scope says what the app may do for them, such as `orders:read`. An admin can use an app that may only read orders: the person is allowed more, the app isn’t. Check both when you have both.
 | Word | In plain words |
 |---|---|
 | **JWS** | A signed token. Almost every JWT you meet is one. |

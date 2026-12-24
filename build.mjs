@@ -1,6 +1,6 @@
 /* Turns content/ into index.html. Run: node build.mjs */
 import { readFileSync, writeFileSync } from 'node:fs';
-const V = '1', dir = new URL('./', import.meta.url), read = p => readFileSync(new URL(p, dir), 'utf8');
+const V = '2', dir = new URL('./', import.meta.url), read = p => readFileSync(new URL(p, dir), 'utf8');
 const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const inline = s => s.split(/(`[^`]+`)/).map(p => p[0] === '`' && p.length > 1 ? `<code>${esc(p.slice(1, -1))}</code>` : esc(p).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')).join('');
 /* comments and strings get a colour */
@@ -19,6 +19,7 @@ function page(text) { const L = text.split('\n'), out = []; let i = 0, open = ''
     else if (l.startsWith('- ')) { const r = []; while (L[i]?.startsWith('- ')) r.push(L[i++].slice(2)); out.push(`<ul>${r.map(x => `<li>${inline(x)}</li>`).join('')}</ul>`); }
     else if (/^\d+\. /.test(l)) { const r = []; while (/^\d+\. /.test(L[i] ?? '')) r.push(L[i++].replace(/^\d+\. /, '')); out.push(`<ol>${r.map(x => `<li>${inline(x)}</li>`).join('')}</ol>`); }
     else if (l.startsWith('> ')) { out.push(`<div class="tip"><strong>Remember</strong>${inline(l.slice(2))}</div>`); i++; }
+    else if (l.startsWith('= ')) { out.push(`<div class="plain"><strong>In plain words</strong>${inline(l.slice(2))}</div>`); i++; }
     else if (l.startsWith('@')) throw new Error('unknown ' + l);
     else { if (l.trim()) out.push(`<p>${inline(l)}</p>`); i++; } }
   return out.join('\n') + open; }

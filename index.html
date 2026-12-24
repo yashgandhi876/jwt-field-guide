@@ -22,7 +22,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=1">
+<link rel="stylesheet" href="style.css?v=2">
 <body>
 <a class="skip" href="#idea">Skip to the first chapter</a>
 <div class="topbar"><div class="wrap"><a class="yg-back" href="https://yashgandhi.app/" aria-label="Back to yashgandhi.app"><span aria-hidden="true">←</span> yashgandhi.app</a><a class="more" href="https://yashgandhi.app/#learn">All guides</a></div></div>
@@ -64,6 +64,7 @@
 </section>
 <section class="chapter" id="sign"><p class="eyebrow">4. The seal nobody can copy</p><h2>Signing and checking</h2>
 <p>Imagine a wax seal pressed over the text. The server mixes the header, the payload and a <strong>secret key</strong> into a short code: the signature. Change one letter and the code comes out completely different.</p>
+<p>The mixing recipe has a name, and the header says which one was used. <strong>HS256</strong> is the most common: “HS” for mixing with a secret (HMAC), “256” for the size of the result in bits.</p>
 <p>To check a token, the server does the same mixing again and compares the two codes. It never needs to “open” the signature.</p>
 <section class="lab" id="lab-sign" data-demo="sign"></section>
 <div class="tip"><strong>Remember</strong>Signing proves two things: somebody with the key made the token, and nobody changed it since. It does not hide anything. Hiding is encryption, which is a different kind of token (JWE).</div>
@@ -87,11 +88,14 @@ Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI3In0.Zm9v...</pre></div>
 <p>If someone steals a wristband, it works until it ends. So make it end soon: 5 to 15 minutes is common. But nobody wants to log in every 15 minutes, so you get two things at login:</p>
 <div class="tbl"><table><thead><tr><th scope="col"></th><th scope="col">Access token</th><th scope="col">Refresh token</th></tr></thead><tbody><tr><th scope="row">Like</th><td data-h="Access token">The wristband</td><td data-h="Refresh token">The receipt you swap for a new wristband</td></tr><tr><th scope="row">Lives</th><td data-h="Access token">Minutes</td><td data-h="Refresh token">Days or weeks</td></tr><tr><th scope="row">Shown to</th><td data-h="Access token">Every API call</td><td data-h="Refresh token">Only the login server</td></tr><tr><th scope="row">Usually</th><td data-h="Access token">A JWT</td><td data-h="Refresh token">Random text. The database keeps only its <strong>hash</strong>: a fingerprint that can’t be turned back</td></tr></tbody></table></div>
 <section class="lab" id="lab-time" data-demo="time"></section>
+<p>A morning with two tokens, when the access token lasts 15 minutes:</p>
+<ol><li><strong>9:00</strong> Rhea logs in and gets both tokens.</li><li><strong>9:10</strong> The app loads her orders with the access token. It works.</li><li><strong>9:16</strong> The app tries again. The access token has ended, so the API answers 401.</li><li><strong>9:16</strong> The app quietly swaps the refresh token for a new pair and repeats the request. Rhea notices nothing.</li><li><strong>9:20</strong> Her laptop is stolen. She presses “log out everywhere”, and the server deletes her refresh token. The access token in the laptop still works until 9:31, and after that the thief has nothing.</li></ol>
 <p><strong>Rotation:</strong> each time a refresh token is used, it is replaced and the old one dies. If an old one shows up again, two people hold copies. The server can’t tell who is the thief, so it ends that login for both. The alarm only rings when <strong>both</strong> copies are used, so also end every login after a fixed time, such as 30 days.</p>
 <section class="lab" id="lab-rotate" data-demo="rotate"></section>
 <div class="tip"><strong>Remember</strong>Two browser tabs can refresh at the same moment and look like a thief. Let one tab refresh for all of them, or allow the previous token for a few seconds.</div>
 </section>
 <section class="chapter" id="keys"><p class="eyebrow">8. HS256, RS256 and ES256</p><h2>One key or two</h2>
+<div class="plain"><strong>In plain words</strong>HS256 is a door key that you copy for everybody: each copy can open the door and also lock it. RS256 and ES256 are like a passport. Only the passport office can make one, but every border guard can check it.</div>
 <p><strong>HS256</strong> uses one secret. Whoever can check a token can also make one, like a rubber stamp shared by the whole office.</p>
 <p><strong>RS256</strong> and <strong>ES256</strong> use two keys. The <strong>private key</strong> signs and never leaves the login server. The <strong>public key</strong> only checks, so you can hand it to everybody.</p>
 <section class="lab" id="lab-keys" data-demo="keys"></section>
@@ -106,17 +110,23 @@ Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI3In0.Zm9v...</pre></div>
 <div class="tip"><strong>Remember</strong>A good default for a website: keep the access token in memory (a JavaScript variable), and the refresh token in a cookie marked <code>HttpOnly</code>, <code>Secure</code> and <code>SameSite=Strict</code>. Safer still is the <strong>BFF</strong> pattern (backend for frontend): your own small server holds all tokens and the browser only gets a session cookie.</div>
 <p>No storage makes XSS harmless. A bad script can’t read an HttpOnly cookie, but it can still send requests as you while the page is open. So prevent XSS first: let your framework escape text, and add a Content-Security-Policy.</p>
 <p><code>SameSite</code> looks at the whole site, not the exact address: <code>shop.tea.example</code> and <code>blog.tea.example</code> count as the same site. So a hacked blog could still send the cookie. An extra check of the <code>Origin</code> header closes that gap.</p>
-<p><strong>Page and API on different addresses?</strong> The browser then asks the API for permission first; this is <strong>CORS</strong>. Let the API name your page’s exact address and allow credentials, and call it with <code>credentials: 'include'</code> so the cookie travels. Never allow every address. If they are different sites, a Strict cookie won’t be sent at all, so keep them on one site.</p>
+<p><strong>Page and API on different addresses?</strong> Say the page is on <code>shop.tea.example</code> and the API on <code>api.tea.example</code>. The browser then asks the API first: “may this page read your answers?”. This is <strong>CORS</strong>, and it needs three things:</p>
+<ul><li>The API names your page’s exact address. Never allow every address.</li><li>The API also allows <strong>credentials</strong>, which means cookies.</li><li>The page calls the API with <code>credentials: 'include'</code>, so the cookie travels.</li></ul>
+<p>Keep both under the same site, as here. If the API were on a completely different site, a Strict cookie would not be sent at all.</p>
 <p>On a phone app, use the Keychain (iPhone) or the Keystore (Android).</p>
 </section>
 <section class="chapter" id="attacks"><p class="eyebrow">10. Famous attacks, on a pretend server</p><h2>Break it yourself</h2>
 <p>Everything here runs in your browser against a made-up shop. The careless server makes the classic mistakes. Try to get in as ADMIN, then try the same trick on the careful one.</p>
 <section class="lab" id="lab-attack" data-demo="attack"></section>
+<p><strong>Key confusion, step by step.</strong> It is the hardest one to picture. The shop signs with a private key (RS256) and hands its public key to everybody.</p>
+<ol><li>The attacker writes a token that says ADMIN and changes the header to “signed with HS256”.</li><li>HS256 needs one shared secret. The attacker uses the public key as that secret, because everybody can get it.</li><li>The careless server reads “HS256” in the token, takes the only key it has, which is the public key, and does the same mixing.</li><li>The two results are equal, so the server believes it.</li></ol>
+<p>The mistake is in step 3: the server let the token choose the recipe.</p>
 <div class="tbl"><table><thead><tr><th scope="col">Trick</th><th scope="col">Why it works</th><th scope="col">The fix</th></tr></thead><tbody><tr><th scope="row"><code>alg: none</code></th><td data-h="Why it works">The server believes the token when it says “no signature needed”</td><td data-h="The fix">The server names the one algorithm it accepts</td></tr><tr><th scope="row">Key confusion</th><td data-h="Why it works">The server uses its public key as an HS256 secret, and everybody has the public key</td><td data-h="The fix">Tie each key to one algorithm</td></tr><tr><th scope="row">Weak secret</th><td data-h="Why it works"><code>secret123</code> can be guessed on a laptop, without asking the server</td><td data-h="The fix">32 random bytes from a secure generator</td></tr><tr><th scope="row">Bad <code>kid</code> or <code>jku</code></th><td data-h="Why it works">The token tells the server which file or web address to read keys from</td><td data-h="The fix">Look <code>kid</code> up in your own list; ignore web addresses in tokens</td></tr><tr><th scope="row">Wrong audience</th><td data-h="Why it works">A token made for another service is accepted</td><td data-h="The fix">Check <code>aud</code> and <code>iss</code></td></tr><tr><th scope="row">Replay</th><td data-h="Why it works">A stolen token is simply used again</td><td data-h="The fix">HTTPS, short life; for high risk, tie it to a key on the device (DPoP, explained in the last chapter)</td></tr></tbody></table></div>
 </section>
 <section class="chapter" id="logout"><p class="eyebrow">11. The hard part</p><h2>Logout and taking it back</h2>
 <p>Deleting the token in the browser does not kill it. A copy still works until <code>exp</code>. These are the usual answers, from simple to strict:</p>
 <ul><li><strong>Short life + delete the refresh token.</strong> The person is out within minutes. This is enough for most apps.</li><li><strong>Denylist.</strong> Also save the <code>jti</code> of the cancelled token (in Redis, until it ends) and check that list on every request.</li><li><strong>Version number.</strong> Store a number on the user and inside the token. Raise it to cancel all of that person’s access tokens, and delete all their refresh tokens too. The API must read the current number on every request.</li><li><strong>Change the signing key</strong> and remove the old one at once. This cancels everybody’s access tokens. For a leaked key only.</li></ul>
+<p><strong>Which one?</strong> Start with the first. Add a denylist when one stolen token must stop at once, and a version number when you need “log out on all devices” to work at once.</p>
 <p>Whichever you pick, the refresh token must go too. Otherwise the person, or the thief, simply swaps it for a new access token.</p>
 <div class="tip"><strong>Remember</strong>Be honest in interviews: every way to cancel a JWT at once needs a lookup. If you need that on every request, a session may be simpler.</div>
 <section class="lab" id="lab-logout" data-demo="logout"></section>
@@ -124,6 +134,7 @@ Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI3In0.Zm9v...</pre></div>
 <section class="chapter" id="spring"><p class="eyebrow">12. Java, with Spring Security</p><h2>Build it in Spring Boot</h2>
 <p>Spring Security already knows how to check JWTs, so you don’t write your own filter. The code below is for Spring Boot 4 with Spring Security 7. Add these two starters:</p>
 <ul><li><code>spring-boot-starter-security-oauth2-resource-server</code> (in Spring Boot 3 it was called <code>spring-boot-starter-oauth2-resource-server</code>)</li><li><code>spring-boot-starter-jdbc</code>, for the refresh tokens</li></ul>
+<p>Four files, four jobs. <code>SecurityConfig</code> says which addresses need a login and how tokens are checked. <code>TokenService</code> makes access tokens. <code>RefreshService</code> looks after refresh tokens in the database. <code>AuthController</code> is the door: login, refresh and logout.</p>
 <div class="code"><div class="lbl">Settings: make, check and read roles</div><pre tabindex="0">@Configuration
 @EnableMethodSecurity
 class SecurityConfig {
@@ -326,6 +337,7 @@ spring:
 <p><code>hasRole("ADMIN")</code> looks for <code>ROLE_ADMIN</code>. Without the converter above, Spring reads <code>scope</code> and makes names such as <code>SCOPE_read</code>. This is the most common reason for a surprise 403.</p>
 </section>
 <section class="chapter" id="node"><p class="eyebrow">13. Express with jsonwebtoken</p><h2>Build it in Node</h2>
+<p>Three files, three jobs. <code>tokens.js</code> makes and checks access tokens. <code>refresh.js</code> swaps refresh tokens and notices when one is used twice. <code>routes.js</code> joins them to web addresses.</p>
 <div class="code"><div class="lbl">tokens.js: make and check</div><pre tabindex="0">import jwt from <span class="s">'jsonwebtoken'</span>;
 import { randomUUID } from <span class="s">'node:crypto'</span>;
 
@@ -431,7 +443,8 @@ export function createApp({ users, refresh }) {
 <div class="tbl"><table><thead><tr><th scope="col">You are building</th><th scope="col">Pick</th></tr></thead><tbody><tr><th scope="row">One website with its own server</th><td data-h="Pick">A session cookie. Simple, and logout is instant.</td></tr><tr><th scope="row">An API for a website and a phone app</th><td data-h="Pick">Short JWTs + refresh tokens</td></tr><tr><th scope="row">Many services behind one login</th><td data-h="Pick">JWTs signed with RS256 or ES256, keys from a JWKS</td></tr><tr><th scope="row">A bank screen that must cut access this second</th><td data-h="Pick">Sessions, or random tokens checked at the login server</td></tr><tr><th scope="row">A password-reset link</th><td data-h="Pick">A random one-time code saved in the database</td></tr></tbody></table></div>
 <p><strong>“Log in with Google” in five lines.</strong> This is OAuth 2.0 with OpenID Connect, and it is where most JWTs come from:</p>
 <ol><li>Your app sends the browser to the login server, with a scrambled one-time secret (<strong>PKCE</strong>).</li><li>The person logs in there. Your app never sees the password.</li><li>The browser comes back to your app with a short <strong>code</strong>.</li><li>Your app swaps the code and the original secret for tokens.</li><li>It gets an ID token (who logged in), an access token (for the API) and maybe a refresh token.</li></ol>
-<p><strong>Role or scope?</strong> A role says what the person is, such as ADMIN. A scope says what the app may do for them, such as <code>orders:read</code>. Check both when you have both.</p>
+<p>Why the secret in steps 1 and 4? Think of a banknote torn in half. The app shows one half at the start and the other half at the end. Somebody who steals the code in step 3 doesn’t have the second half, so the code is useless to them.</p>
+<p><strong>Role or scope?</strong> A role says what the person is, such as ADMIN. A scope says what the app may do for them, such as <code>orders:read</code>. An admin can use an app that may only read orders: the person is allowed more, the app isn’t. Check both when you have both.</p>
 <div class="tbl"><table><thead><tr><th scope="col">Word</th><th scope="col">In plain words</th></tr></thead><tbody><tr><th scope="row"><strong>JWS</strong></th><td data-h="In plain words">A signed token. Almost every JWT you meet is one.</td></tr><tr><th scope="row"><strong>JWE</strong></th><td data-h="In plain words">An encrypted token: others can’t read it.</td></tr><tr><th scope="row"><strong>typ</strong></th><td data-h="In plain words">A header field with the kind of token, such as <code>at+jwt</code> for access tokens. Checking it stops one kind being used as another.</td></tr><tr><th scope="row"><strong>JWK / JWKS</strong></th><td data-h="In plain words">One key written as JSON / a list of such keys</td></tr><tr><th scope="row"><strong>Opaque token</strong></th><td data-h="In plain words">Random text. Only the server that made it knows what it means.</td></tr><tr><th scope="row"><strong>OAuth 2.0</strong></th><td data-h="In plain words">Rules for letting one app use another on your behalf. It may use JWTs.</td></tr><tr><th scope="row"><strong>OpenID Connect</strong></th><td data-h="In plain words">Login on top of OAuth. It adds the <strong>ID token</strong>, always a JWT.</td></tr><tr><th scope="row"><strong>ID token</strong></th><td data-h="In plain words">Tells the app who logged in. Don’t send it to APIs; send the access token.</td></tr><tr><th scope="row"><strong>DPoP</strong></th><td data-h="In plain words">Ties a token to a key on your device, so a stolen copy is useless alone</td></tr></tbody></table></div></section>
 <section class="chapter" id="questions"><p class="eyebrow">Say it out loud first</p><h2>Interview questions</h2>
 <p>47 questions. ★ marks the 26 that come up most.</p>
@@ -512,7 +525,7 @@ export function createApp({ users, refresh }) {
   <p class="sub">Your progress and code stay in this browser. Demo tokens are made on your device and sent nowhere.</p>
   <p class="foot"><a class="yg-back" href="https://yashgandhi.app/" aria-label="Back to yashgandhi.app"><span aria-hidden="true">←</span> yashgandhi.app</a> <a href="https://yashgandhi.app/full-stack-field-guide/">Full-Stack Field Guide</a> <a href="https://yashgandhi.app/java-in-8-weeks/">Java in 8 Weeks</a> <a href="https://yashgandhi.app/kafka-field-guide/">Kafka Field Guide</a> <a href="https://github.com/yashgandhi876/jwt-field-guide/issues">Report a mistake</a></p>
 </footer>
-<script src="jwt.js?v=1"></script>
-<script src="demos.js?v=1"></script>
+<script src="jwt.js?v=2"></script>
+<script src="demos.js?v=2"></script>
 </body>
 </html>
