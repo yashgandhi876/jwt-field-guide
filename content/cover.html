@@ -1,0 +1,16 @@
+<script>/* links to the old one-page guide */(() => { const h = location.hash.slice(1), to = { idea: 'idea', parts: 'parts', claims: 'claims', sign: 'sign', flow: 'login', checks: 'checks', refresh: 'login', keys: 'keys', store: 'store', attacks: 'attacks', logout: 'logout', spring: 'checks', node: 'problems', choose: 'choose', questions: 'questions', mock: 'questions', sources: 'questions', cheat: 'summary' }[h]; if (to) location.replace(to + '.html'); })();</script>
+<header class="cover"><div class="wrap">
+<div>
+<h1>JWT Field Guide</h1>
+<p class="lede">The wristband of the web: how logins with tokens work, how they are stolen and how you take them back. Plain words, real tokens, and a small login server inside the page.</p>
+<p class="facts">{{chapters}} chapters, {{tasks}} tasks that check your commands, {{demos}} visual demos and {{q}} interview questions.</p>
+<a class="start" href="idea.html">Start with chapter 1</a>
+</div>
+<div class="hero" id="hero"></div>
+</div></header>
+<main class="wrap" id="chapters">
+<div class="paths"><p><b>New to tokens?</b> Go from top to bottom, one chapter a day. There is nothing to install. Type the commands yourself, don’t only read them.</p><p><b>You use them at work?</b> Start with <a href="checks.html">what to check</a>, <a href="rotation.html">refresh tokens</a> and <a href="logout.html">logout</a>, then <a href="attacks.html">break in yourself</a>.</p><p><b>Interview this week?</b> Read the <a href="summary.html">one-page summary</a>, solve the <a href="problems.html">problems</a>, and use the <a href="questions.html">questions</a>.</p></div>
+<div class="progress"><div class="bar" aria-hidden="true"><span id="bar"></span></div><span id="ptext"></span><button id="reset" type="button">Clear my progress</button></div>
+<div class="toc">[[toc]]</div>
+<p class="sub" style="margin-top:30px">Then: <a href="questions.html">all interview questions and a mock interview</a>, and the <a href="summary.html">one-page summary</a>.</p>
+</main>
