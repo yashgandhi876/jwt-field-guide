@@ -1,9 +1,0 @@
-# Tokens come from Keycloak, Auth0, Okta or Entra ID? Then you only check tokens.
-# Spring finds the public keys at the issuer and picks up new ones by itself.
-spring:
-  security:
-    oauth2:
-      resourceserver:
-        jwt:
-          issuer-uri: https://login.example.com/realms/tea
-          audiences: tea-api
